@@ -26,6 +26,12 @@ second one beside it.
 
 Only the **v1 module line** is managed — module path is `github.com/vukyn/kuery`, never `/v2`. Versioning is informal: breaking changes have shipped in minor bumps (e.g. v1.12.0 removed `graceful.ShutDownSlowly`), so when bumping consumers, build them before tagging.
 
+## Open work
+
+`TODO.md` is the open list, and every item in it carries a permanent code
+(`AREA-NNN`). Name an item by its **code** in a commit, a PR or a note, never by a
+line number or a title.
+
 ## Commands
 
 ```bash
@@ -57,7 +63,7 @@ Flat top-level packages, no `internal/`, no main. Two tiers:
 
 | Package | Framework | Notes |
 |---|---|---|
-| `http/{base,errors,fiber}` | Fiber v2 | `base.Pagination`/`Response` DTOs; `errors` constructors implementing `errors.Error` (message+status); `fiber.OK/Err` response funnel — `Err` maps `errors.Error` status, special-cases 401 |
+| `http/{base,errors,fiber}` | Fiber v2 | `base.Pagination`/`Response` DTOs; `errors` constructors implementing `errors.Error` (message+status), optional `Coded`/`Detailed`, and the coded-validation helpers `Validation` → `AsInvalidRequest` (+ `WithDefaultCode`); `fiber.OK/Err` response funnel — `Err` maps `errors.Error` status, special-cases 401 |
 | `ctx` | Fiber + sarulabs/di | Fiber-locals ↔ `context.Context` bridge (user_id/email/token_id/is_admin/client_ip/user_agent) + request-scoped DI container accessors |
 | `recover` | Fiber | panic-recovery middleware (`NewFiberRecover`) |
 | `claims`, `jwt` | golang-jwt/v5 | `jwt` → `claims` → `cryp` (ULID for jti). HS256 + RS256 generate/validate |

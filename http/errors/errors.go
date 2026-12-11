@@ -1,6 +1,7 @@
 package errors
 
 import (
+	stdErrors "errors"
 	"net/http"
 
 	"github.com/vukyn/kuery/http/base"
@@ -75,6 +76,68 @@ func WithDetails(err error, details any) error {
 		return err
 	}
 	return &errorImpl{message: impl.message, status: impl.status, code: impl.code, details: details}
+}
+
+// WithDefaultCode attaches code to an error built by any constructor in this
+// package only when it carries no code yet. A code already set — closer to
+// where the failure was decided — always wins, so a caller can apply a
+// fallback code at a boundary without erasing a more specific one.
+//
+// An error that is not one of this package's, a nil error or an empty code
+// returns unchanged, so a caller can wrap unconditionally.
+func WithDefaultCode(err error, code string) error {
+	impl, ok := err.(*errorImpl)
+	if !ok || code == "" || impl.code != "" {
+		return err
+	}
+	return &errorImpl{message: impl.message, status: impl.status, code: code, details: impl.details}
+}
+
+// validationError is a request-validation failure that knows its own code. It
+// carries no status: it is what a model's Validate() returns, and becomes a
+// 400 only when AsInvalidRequest turns it into one.
+type validationError struct {
+	code    string
+	message string
+}
+
+func (e *validationError) Error() string { return e.message }
+
+// Code returns the stable name a client branches on.
+func (e *validationError) Code() string { return e.code }
+
+// Validation builds a coded validation failure, for a Validate() method to
+// return where it would otherwise return a plain error:
+//
+//	if request.Email == "" {
+//		return errors.Validation("EMAIL_REQUIRED", "email is required")
+//	}
+//
+// The message stays prose for a developer and is free to be reworded; the code
+// is the contract a client translates from. The result satisfies Coded but not
+// Error — pass it through AsInvalidRequest before handing it to a response
+// writer, which treats an error without a status as a 500.
+func Validation(code, message string) error {
+	return &validationError{code: code, message: message}
+}
+
+// AsInvalidRequest turns a validation failure into the 400 a handler returns,
+// keeping the failure's code when it has one: the error itself, or anything
+// its wrap chain reaches, that satisfies Coded with a non-empty code.
+//
+// It accepts any error, so every call site can be identical whether or not the
+// rule it validates has been given a code yet — a plain errors.New simply
+// arrives as a 400 without one. A nil error returns nil.
+func AsInvalidRequest(err error) error {
+	if err == nil {
+		return nil
+	}
+	invalid := InvalidRequest(err.Error())
+	var coded Coded
+	if stdErrors.As(err, &coded) && coded.Code() != "" {
+		return WithCode(invalid, coded.Code())
+	}
+	return invalid
 }
 
 // 409

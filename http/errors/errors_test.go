@@ -2,6 +2,7 @@ package errors
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 )
@@ -126,5 +127,97 @@ func TestWithDetailsLeavesForeignAndNilAlone(t *testing.T) {
 	original := NotFound("gone")
 	if WithDetails(original, nil) != original {
 		t.Fatal("nil details must not allocate a new error")
+	}
+}
+
+func TestAsInvalidRequestKeepsTheValidationCode(t *testing.T) {
+	converted := AsInvalidRequest(Validation("EMAIL_REQUIRED", "email is required"))
+
+	if converted.(Error).Status() != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", converted.(Error).Status())
+	}
+	if converted.Error() != "email is required" {
+		t.Errorf("message = %q, want it unchanged", converted.Error())
+	}
+	if converted.(Coded).Code() != "EMAIL_REQUIRED" {
+		t.Errorf("code = %q", converted.(Coded).Code())
+	}
+}
+
+// The code must survive a wrap between the rule and the boundary — that is
+// why AsInvalidRequest walks the chain rather than type-asserting the top.
+func TestAsInvalidRequestFindsACodeInsideAWrap(t *testing.T) {
+	wrapped := fmt.Errorf("profile: %w", Validation("NAME_TOO_LONG", "name is too long"))
+
+	if code := AsInvalidRequest(wrapped).(Coded).Code(); code != "NAME_TOO_LONG" {
+		t.Errorf("code = %q, want the wrapped one", code)
+	}
+}
+
+func TestAsInvalidRequestOnAPlainErrorIs400WithoutACode(t *testing.T) {
+	converted := AsInvalidRequest(errors.New("email is not valid"))
+
+	if converted.(Error).Status() != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400", converted.(Error).Status())
+	}
+	if converted.(Coded).Code() != "" {
+		t.Errorf("code = %q, want empty", converted.(Coded).Code())
+	}
+}
+
+func TestAsInvalidRequestOnNilIsNil(t *testing.T) {
+	if AsInvalidRequest(nil) != nil {
+		t.Fatal("nil must stay nil so a Validate() result can be passed straight through")
+	}
+}
+
+func TestValidationIsCodedButNotAnHTTPError(t *testing.T) {
+	failure := Validation("EMAIL_REQUIRED", "email is required")
+
+	if failure.(Coded).Code() != "EMAIL_REQUIRED" || failure.Error() != "email is required" {
+		t.Errorf("code/message = %q %q", failure.(Coded).Code(), failure.Error())
+	}
+	if _, isHTTP := failure.(Error); isHTTP {
+		t.Error("a validation failure carries no status until AsInvalidRequest gives it one")
+	}
+}
+
+func TestWithDefaultCodeFillsAnEmptyCode(t *testing.T) {
+	filled := WithDefaultCode(WithDetails(Conflict("taken"), conflictDetails{Reason: "dup"}), "CONFLICT")
+
+	if filled.(Coded).Code() != "CONFLICT" {
+		t.Errorf("code = %q", filled.(Coded).Code())
+	}
+	if filled.(Error).Status() != http.StatusConflict || filled.Error() != "taken" {
+		t.Errorf("status/message changed: %d %q", filled.(Error).Status(), filled.Error())
+	}
+	if filled.(Detailed).Details() != (conflictDetails{Reason: "dup"}) {
+		t.Errorf("details lost: %v", filled.(Detailed).Details())
+	}
+}
+
+func TestWithDefaultCodeNeverOverwrites(t *testing.T) {
+	original := WithCode(NotFound("place not found"), "PLACE_NOT_FOUND")
+
+	if WithDefaultCode(original, "NOT_FOUND") != original {
+		t.Fatal("an existing code must win and the error come back untouched")
+	}
+}
+
+func TestWithDefaultCodeLeavesForeignNilAndEmptyAlone(t *testing.T) {
+	foreign := errors.New("not ours")
+	if WithDefaultCode(foreign, "SOMETHING") != foreign {
+		t.Fatal("foreign error must come back untouched")
+	}
+	validation := Validation("EMAIL_REQUIRED", "email is required")
+	if WithDefaultCode(validation, "SOMETHING") != validation {
+		t.Fatal("a non-package Coded error must come back untouched")
+	}
+	if WithDefaultCode(nil, "SOMETHING") != nil {
+		t.Fatal("nil must stay nil")
+	}
+	original := NotFound("gone")
+	if WithDefaultCode(original, "") != original {
+		t.Fatal("an empty code must not allocate a new error")
 	}
 }
