@@ -23,7 +23,9 @@ func Err(c fiber.Ctx, err error) error {
 	case pkgErr.Error:
 		switch {
 		case err.Status() == http.StatusUnauthorized:
-			return Unauthorized(c)
+			// The bare auth shape, never the error's message: a 401 answers
+			// the same body whoever wrote it. Only the code may differ.
+			return writeAuth(c, http.StatusUnauthorized, "Unauthorized", codeOr(err, pkgErr.CodeUnauthorized))
 		case err.Status() >= http.StatusInternalServerError:
 			// 5xx carries internal detail (DB driver errors, stack/parse details).
 			// Log the real message server-side but return a generic body so
@@ -41,9 +43,14 @@ func Err(c fiber.Ctx, err error) error {
 			// ⚠️ Deliberately NOT set on the 5xx branch above: a code there
 			// would name the subsystem that failed, which is the internal
 			// detail that branch exists to withhold.
-			code := ""
-			if coded, ok := any(err).(pkgErr.Coded); ok {
-				code = coded.Code()
+			code := codeOr(err, "")
+			// A 403 keeps its message and details, and also carries the
+			// `error` word and a default code, so a client that reads only
+			// those keys sees the same thing as on the bare Forbidden body.
+			errorWord := ""
+			if err.Status() == http.StatusForbidden {
+				errorWord = "Forbidden"
+				code = codeOr(err, pkgErr.CodeForbidden)
 			}
 			// Structured details ride in the same data field OK uses.
 			var details any
@@ -54,6 +61,7 @@ func Err(c fiber.Ctx, err error) error {
 				Code:      err.Status(),
 				Message:   err.Error(),
 				ErrorCode: code,
+				Error:     errorWord,
 				Data:      details,
 			})
 		}
@@ -70,13 +78,27 @@ func Err(c fiber.Ctx, err error) error {
 }
 
 func Unauthorized(c fiber.Ctx) error {
-	return c.Status(http.StatusUnauthorized).JSON(fiber.Map{
-		"error": "Unauthorized",
-	})
+	return writeAuth(c, http.StatusUnauthorized, "Unauthorized", pkgErr.CodeUnauthorized)
 }
 
 func Forbidden(c fiber.Ctx) error {
-	return c.Status(http.StatusForbidden).JSON(fiber.Map{
-		"error": "Forbidden",
+	return writeAuth(c, http.StatusForbidden, "Forbidden", pkgErr.CodeForbidden)
+}
+
+// writeAuth answers the bare auth body. It carries no message, so a client
+// keeps its own wording for these statuses.
+func writeAuth(c fiber.Ctx, status int, word, code string) error {
+	return c.Status(status).JSON(pkgBase.AuthResponse{
+		Error:     word,
+		Code:      status,
+		ErrorCode: code,
 	})
+}
+
+// codeOr returns the error's own stable code, or fallback when it has none.
+func codeOr(err error, fallback string) string {
+	if coded, ok := err.(pkgErr.Coded); ok && coded.Code() != "" {
+		return coded.Code()
+	}
+	return fallback
 }

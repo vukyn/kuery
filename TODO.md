@@ -63,8 +63,9 @@ takes the area of that package.
 | `HTP-002` | done | `http/health` reports the module versions the binary was built with, no I/O |
 | `HTP-003` | done | `http/ratelimit` fixed-window limiter that charges auth failures only and bounds its keyspace |
 | `HTP-004` | done | Coded validation helpers `Validation`, `AsInvalidRequest`, `WithDefaultCode` moved into `http/errors` instead of a third per-service copy |
-| `HTP-005` | open | 401 and kuery's auth/rbac 403 answer a bare `{"error":...}` while every other error uses the envelope — kept deliberately, unmeasured consumer impact |
+| `HTP-005` | done | 401 and 403 bodies now carry `code` and a stable `error_code` (`UNAUTHORIZED`/`FORBIDDEN` by default); additive, no `message` key on the bare shape |
 | `HTP-006` | open | kiokku and bistro still carry their own `internal/validation` copies of `HTP-004` |
+| `HTP-007` | open | Consumers bump kuery to the tag that ships `HTP-005`; their UIs may then branch on `error_code` for 401/403 |
 | `AUT-001` | done | `jwt` + `claims`: HS256 and RS256 access/refresh tokens, ULID `jti` |
 | `AUT-002` | done | `auth`/`authv3` token middleware, including one that accepts tokens for several apps |
 | `AUT-003` | done | `apikey`/`apikeyv3` inbound API-key auth over SHA-256 digests, fails closed |
@@ -123,6 +124,33 @@ record of anything closed here.
   `TestAsInvalidRequestFindsACodeInsideAWrap`, `TestWithDefaultCodeNeverOverwrites`,
   and in both Fiber packages `TestAValidationCodeReachesTheResponse`,
   `TestADefaultCodeOnA5xxStaysAbsent`.
+- `HTP-005` **401 and 403 bodies carry a stable code.** Raised 2026-12-11 out of
+  `HTP-004`; closed 2026-12-11. A 401, and kuery's own auth/rbac 403s, answered a
+  bare `{"error":"Unauthorized"}` / `{"error":"Forbidden"}`, and `Err` sent every
+  status-401 error to that bare shape, so a 401 built with `WithCode` lost its code
+  and no client could branch on an `error_code` for either status.
+  **What shipped — additive only.** `Unauthorized(c)` answers
+  `{"error":"Unauthorized","code":401,"error_code":"UNAUTHORIZED"}` and
+  `Forbidden(c)` answers `{"error":"Forbidden","code":403,"error_code":"FORBIDDEN"}`
+  (new `base.AuthResponse`). `Err` with a status-401 error answers the same bare
+  401 body, its message still not forwarded, with the error's own code when it has
+  one, else `UNAUTHORIZED`. `Err` with a status-403 error keeps the `base.Response`
+  envelope (message, details), plus `"error":"Forbidden"` (new
+  `base.Response.Error`, omitempty) and its own code, else `FORBIDDEN`. Every
+  other status writes byte-identical JSON. The defaults are exported as
+  `errors.CodeUnauthorized` / `errors.CodeForbidden`. Both Fiber packages
+  identically; `auth`, `authv3`, `rbac`, `rbacv3` call the helpers and get the new
+  shape with no change of their own.
+  **Why no `message` key on the bare shape.** Clients already read `error` on
+  401/403 and show their own wording when `message` is absent — gardener's login
+  form shows `data.message` when present and would lose its Vietnamese fallback.
+  `base.Response.Message` has no omitempty, which is why the bare shape is its own
+  struct rather than the envelope. Keeping `error` makes the change additive: no
+  consumer has to move in step with the tag (`HTP-007` is the optional uptake).
+  → `http/base/models.go`, `http/errors/errors.go`, `http/fiber/response.go`,
+  `http/fiberv3/response.go`; `TestAuthStatusesAnswerTheirExactBody` in both Fiber
+  packages compares exact bodies, including the absence of `message` on 401 and
+  the bare 403 and of `error` on a 400/404.
 - `AUT-001` **Tokens.** `jwt` generates and validates HS256 and RS256 tokens over
   `claims`, with a ULID `jti` from `cryp` (crypto/rand entropy). → `jwt/`,
   `claims/`, `cryp/`.
@@ -171,37 +199,6 @@ record of anything closed here.
 
 ## Not done
 
-- [ ] `HTP-005` ⚠️ **A 401, and kuery's own auth/rbac 403s, answer a bare
-      `{"error":"Unauthorized"}` / `{"error":"Forbidden"}` while every other error
-      answers the `base.Response` envelope.** Raised 2026-12-11 out of `HTP-004`,
-      while preparing stable error codes for every 4xx.
-
-      **What is wrong.** `http/fiber` and `http/fiberv3` `Unauthorized(c)` /
-      `Forbidden(c)` write `fiber.Map{"error": ...}`. `Err` routes any status-401
-      error to `Unauthorized(c)`, so a 401 built with `WithCode` loses its code;
-      a 403 that goes through `Err` gets the envelope, but `auth`, `authv3`, `rbac`
-      and `rbacv3` call `Forbidden(c)` directly and get the bare shape. A client
-      therefore needs two parsers, and cannot branch on an `error_code` for either
-      status.
-
-      **The evidence.** Direct bare-shape call sites inside kuery, counted with
-      `grep -rn -E 'Unauthorized\(c|Forbidden\(c'` excluding tests and the two
-      definitions: **11** (`auth` 4, `authv3` 3, `rbac` 2, `rbacv3` 2), plus the
-      401 branch of `Err` in both Fiber packages. Consumer services calling the
-      bare helpers themselves, by the same grep over `*/internal` on 2026-12-11:
-      gardener, isme, medioa2, rainy. How many client parsers depend on the bare
-      `error` key: **unmeasured**.
-
-      ⚠️ **Kept deliberately for now.** Changing the shape touches every consumer's
-      server and every client that reads `error`; it is a coordinated sweep, not a
-      kuery-only fix, and must not ride along with an unrelated change.
-
-      **Why it is a sweep and not a step.** The new shape has to ship behind a
-      kuery tag, then every consumer and its UI move together.
-
-      → `http/fiber/response.go`, `http/fiberv3/response.go`, `auth/auth.go`,
-      `authv3/auth.go`, `rbac/rbac.go`, `rbacv3/rbac.go`.
-
 - [ ] `HTP-006` **kiokku and bistro still carry their own `internal/validation`
       copies of the helpers `HTP-004` moved here.** Raised 2026-12-11 out of
       `HTP-004`.
@@ -226,6 +223,19 @@ record of anything closed here.
 
       → `kiokku/internal/validation/validation.go`,
       `bistro/internal/validation/validation.go`, `http/errors/errors.go`.
+
+- [ ] `HTP-007` **Consumers bump kuery to the tag that ships `HTP-005`.** Raised
+      2026-12-11 out of `HTP-005`.
+
+      **What is left.** In every service that pins kuery (gardener, isme, medioa2,
+      rainy, bistro, kiokku, cookbook, card-fight, tomatime — re-derive with
+      `grep -rn 'kuery v1\.' */go.mod */templates`), bump to that tag and build.
+      Nothing breaks without it: the change is additive and `error` stays. A UI
+      may then branch on `error_code` for 401/403 instead of on the HTTP status or
+      the `error` word.
+
+      → each consumer's `go.mod`; `http/fiber/response.go`,
+      `http/fiberv3/response.go`.
 
 ## Decided against — do not re-raise
 

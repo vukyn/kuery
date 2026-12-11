@@ -18,6 +18,28 @@ type Response struct {
 	// subsystem that failed, which is exactly the internal detail the generic
 	// 5xx body exists to withhold.
 	ErrorCode string `json:"error_code,omitempty"`
+	// Error is the short status word ("Forbidden") that the bare auth bodies
+	// carry under the same key, set only on a 403 written by the error funnel
+	// so a client reading `error` sees it on every 403, whichever helper wrote
+	// it.
+	//
+	// ⚠️ omitempty is load-bearing, as for ErrorCode: every other response
+	// keeps byte-identical JSON.
+	Error string `json:"error,omitempty"`
+}
+
+// AuthResponse is the body of a bare 401 or 403: the short status word under
+// `error`, the status under `code`, and a stable `error_code` a client may
+// branch on.
+//
+// ⚠️ It deliberately has NO `message` field, and that is why it is not
+// Response (whose Message has no omitempty). Clients that already read these
+// statuses show their own wording when `message` is absent; a message here
+// would replace it with server prose.
+type AuthResponse struct {
+	Error     string `json:"error"`
+	Code      int    `json:"code"`
+	ErrorCode string `json:"error_code"`
 }
 
 type Pagination struct {
