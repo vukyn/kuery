@@ -7,6 +7,13 @@ import (
 	"github.com/vukyn/kuery/http/base"
 )
 
+// Default stable codes for the auth statuses. A response writer uses them when
+// a 401 or 403 carries no code of its own; a client may compare against them.
+const (
+	CodeUnauthorized = "UNAUTHORIZED"
+	CodeForbidden    = "FORBIDDEN"
+)
+
 type Error interface {
 	Error() string
 	Status() int
