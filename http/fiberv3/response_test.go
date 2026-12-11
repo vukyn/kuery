@@ -67,3 +67,32 @@ func TestA5xxLeaksNeitherMessageNorCode(t *testing.T) {
 		t.Errorf("a 5xx must carry no error_code, got %v", body["error_code"])
 	}
 }
+
+func TestAValidationCodeReachesTheResponse(t *testing.T) {
+	status, body := respond(t, pkgErr.AsInvalidRequest(pkgErr.Validation("EMAIL_REQUIRED", "email is required")))
+
+	if status != fiber.StatusBadRequest {
+		t.Fatalf("status = %d", status)
+	}
+	if body["error_code"] != "EMAIL_REQUIRED" {
+		t.Errorf("error_code = %v", body["error_code"])
+	}
+}
+
+func TestADefaultCodeReachesTheResponse(t *testing.T) {
+	_, body := respond(t, pkgErr.WithDefaultCode(pkgErr.NotFound("place not found"), "NOT_FOUND"))
+
+	if body["error_code"] != "NOT_FOUND" {
+		t.Errorf("error_code = %v", body["error_code"])
+	}
+}
+
+// A default code applied at a boundary must not reintroduce what the generic
+// 5xx body withholds.
+func TestADefaultCodeOnA5xxStaysAbsent(t *testing.T) {
+	_, body := respond(t, pkgErr.WithDefaultCode(pkgErr.InternalServerError("disk full"), "INTERNAL"))
+
+	if _, present := body["error_code"]; present {
+		t.Errorf("a 5xx must carry no error_code, got %v", body["error_code"])
+	}
+}
