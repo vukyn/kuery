@@ -64,8 +64,8 @@ takes the area of that package.
 | `HTP-003` | done | `http/ratelimit` fixed-window limiter that charges auth failures only and bounds its keyspace |
 | `HTP-004` | done | Coded validation helpers `Validation`, `AsInvalidRequest`, `WithDefaultCode` moved into `http/errors` instead of a third per-service copy |
 | `HTP-005` | done | 401 and 403 bodies now carry `code` and a stable `error_code` (`UNAUTHORIZED`/`FORBIDDEN` by default); additive, no `message` key on the bare shape |
-| `HTP-006` | open | kiokku and bistro still carry their own `internal/validation` copies of `HTP-004` |
-| `HTP-007` | open | Consumers bump kuery to the tag that ships `HTP-005`; their UIs may then branch on `error_code` for 401/403 |
+| `HTP-006` | done | kiokku and bistro dropped their `internal/validation` copies for `HTP-004`'s helpers; no response changed |
+| `HTP-007` | open | Consumers bump kuery to the tag that ships `HTP-005` (medioa2, bistro, kiokku done); their UIs may then branch on `error_code` for 401/403 |
 | `AUT-001` | done | `jwt` + `claims`: HS256 and RS256 access/refresh tokens, ULID `jti` |
 | `AUT-002` | done | `auth`/`authv3` token middleware, including one that accepts tokens for several apps |
 | `AUT-003` | done | `apikey`/`apikeyv3` inbound API-key auth over SHA-256 digests, fails closed |
@@ -151,6 +151,28 @@ record of anything closed here.
   `http/fiberv3/response.go`; `TestAuthStatusesAnswerTheirExactBody` in both Fiber
   packages compares exact bodies, including the absence of `message` on 401 and
   the bare 403 and of `error` on a 400/404.
+- `HTP-006` **kiokku and bistro use `HTP-004`'s helpers; their copies are gone.**
+  Raised 2026-12-11 out of `HTP-004`; closed 2026-12-14. Each service bumped kuery
+  v1.71.0 → v1.75.0, rewrote `validation.New` → `errors.Validation` and
+  `validation.AsHTTP` → `errors.AsInvalidRequest`, switched the tests that
+  asserted `*validation.Error` to `errors.Coded`, and deleted
+  `internal/validation/`.
+
+  | service | `New` | `AsHTTP` | files | PR |
+  | --- | ---: | ---: | ---: | --- |
+  | kiokku | **24** | **54** | **27** | kiokku #189 (`FND-016`) |
+  | bistro | **32** | **39** | **18** | bistro #158 (`API-001`) |
+
+  Counts match the 2026-12-11 survey exactly. **No response changed:** the
+  wrap-chain difference (`AsInvalidRequest` finds a code inside a wrap,
+  `AsHTTP` did not) was checked site by site in both services — every argument
+  is a `Validate()`/`Parse()` result, a usecase `Validation`, or a Fiber bind
+  error, none wrapped. Tests: kiokku 41 packages ok and bistro 38 ok, both with
+  the DB lane forced on against a throwaway postgres:16. The same bump brought
+  `HTP-005`'s 401/403 bodies; neither UI needed more than comment fixes (both
+  branch on the status). Dated plans under each repo's
+  `docs/superpowers/plans/` still name `internal/validation` — left as the
+  record of their day.
 - `AUT-001` **Tokens.** `jwt` generates and validates HS256 and RS256 tokens over
   `claims`, with a ULID `jti` from `cryp` (crypto/rand entropy). → `jwt/`,
   `claims/`, `cryp/`.
@@ -199,37 +221,13 @@ record of anything closed here.
 
 ## Not done
 
-- [ ] `HTP-006` **kiokku and bistro still carry their own `internal/validation`
-      copies of the helpers `HTP-004` moved here.** Raised 2026-12-11 out of
-      `HTP-004`.
-
-      **What is left.** In each service: bump kuery to the tag that ships
-      `HTP-004`, replace `validation.New` with `pkgErr.Validation` and
-      `validation.AsHTTP` with `pkgErr.AsInvalidRequest`, switch tests that assert
-      `*validation.Error` to the `pkgErr.Coded` interface, then delete
-      `internal/validation/`.
-
-      **The evidence.** Non-test call sites counted with grep on 2026-12-11:
-
-      | service | `AsHTTP` | `New` | files importing it | tests asserting `*validation.Error` |
-      | --- | ---: | ---: | ---: | ---: |
-      | kiokku | **54** | **24** | **27** | **2** |
-      | bistro | **39** | **32** | **20** | **2** |
-
-      ⚠️ **Not a pure rename.** `AsInvalidRequest` also finds a code inside a wrap
-      chain, where `AsHTTP` did not. A wrapped failure that used to arrive as a
-      plain 400 will now carry its code — strictly more information, but check any
-      client test that pinned the old absence.
-
-      → `kiokku/internal/validation/validation.go`,
-      `bistro/internal/validation/validation.go`, `http/errors/errors.go`.
-
 - [ ] `HTP-007` **Consumers bump kuery to the tag that ships `HTP-005`.** Raised
       2026-12-11 out of `HTP-005`.
 
       **What is left.** In every service that pins kuery (gardener, isme, medioa2,
       rainy, bistro, kiokku, cookbook, card-fight, tomatime — re-derive with
       `grep -rn 'kuery v1\.' */go.mod */templates`), bump to that tag and build.
+      Done so far (2026-12-14): medioa2 (#124), bistro (#158), kiokku (#189).
       Nothing breaks without it: the change is additive and `error` stays. A UI
       may then branch on `error_code` for 401/403 instead of on the HTTP status or
       the `error` word.
