@@ -51,7 +51,7 @@ takes the area of that package.
 | `DAT` | **dat**a | `bun/{db,hooks,migrate,pgtest,query,tx}`, `cache`, `presence` — databases, migrations, transactions, test databases, in-process stores |
 | `RUN` | **run**time | `ctx`/`ctxv3`, `graceful`, `log`, `simplelog`, `monitor`, `scheduler`, `network` — process lifecycle, logging, the Fiber-locals ↔ `context.Context` bridge, scheduled jobs |
 | `SDK` | client **SDK**s | `medioa`, `memz`, `cronjoborg`, `storage/r2` — clients for other services and external APIs |
-| `DOC` | **doc**uments | `excel`, `pdf`, `file` — generating and handling files. Not this repository's documentation |
+| `DOC` | **doc**uments | `archive`, `excel`, `pdf`, `file` — generating and handling files. Not this repository's documentation |
 | `UTL` | **ut**i**l**ities | `conv`, `query`, `t`, `text`, `validator` — framework-free helpers |
 
 **status** is `open` (§ *Not done*), `done` (§ *Done*, which holds the record) or
@@ -79,6 +79,7 @@ takes the area of that package.
 | `RUN-003` | done | `scheduler`, a DB-agnostic gocron wrapper for named jobs |
 | `SDK-001` | done | Clients for medioa, memz, cron-job.org and Cloudflare R2 (presigned PUT, Stat) |
 | `DOC-001` | done | `excel` and `pdf` report builders (maroto v2, Be Vietnam Pro) |
+| `DOC-002` | done | `archive` lists a stored zip or 7z file and unpacks one file of a zip, by range reads and under limits |
 | `UTL-001` | done | `conv`, `query`, `t`, `text` (Vietnamese diacritic folding), `validator` |
 
 ## Done
@@ -214,6 +215,13 @@ record of anything closed here.
   uploads). → `medioa/`, `memz/`, `cronjoborg/`, `storage/r2/`.
 - `DOC-001` **Reports.** `excel` and `pdf` (maroto v2 with Be Vietnam Pro), plus
   `file` helpers. → `excel/`, `pdf/`, `memory/kuery-excel-pdf-report-libs.md`.
+- `DOC-002` **Archives.** `archive` reads the list at the end of a stored zip or
+  7z file through a range-read function, and unpacks one file of a zip. It came
+  out of medioa2's preview (`STO-016` there). Limits per call: 5 MB for an
+  unpacked file, 10,000 entries, 16 MB read. The 7z list is parsed here rather
+  than by `bodgit/sevenzip`, which does not bound what a crafted list unpacks
+  to; the results matched that library on every sample archive it could open.
+  Bounding how many archives are open at once is left to the service.
 - `UTL-001` **Framework-free helpers.** `conv` (including `FormatBytes`), `query`
   generic slice helpers, `t` numeric constraints, `text` Vietnamese diacritic
   folding and untrusted-text handling, `validator`. → `conv/`, `query/`, `t/`,
