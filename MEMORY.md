@@ -46,7 +46,7 @@ the workspace they were written in; this is the part that reaches here.
 - [Comment style generic](memory/comment-style-generic.md) — comments high-level, no specific usecase detail
 - [Commits always via PR](memory/commits-always-via-pr.md) — never direct push to main
 - [git checkout discards to HEAD](memory/git-checkout-discards-to-head.md) — never revert a mutation with checkout; edit it back
-- [Kuery = shared-lib rule](memory/kuery-shared-lib-rule.md) — reusable code→kuery versioned pkg; keep 5 newest tags
+- [Kuery = shared-lib rule](memory/kuery-shared-lib-rule.md) — reusable code→kuery versioned pkg; keep 10 newest tags
 - [Mutate the producer](memory/mutate-the-producer-not-just-the-logic.md) — grep every write site; compile-failing mutations prove nothing
 - [No artifact in pet-platform](memory/no-artifact-in-pet-platform.md) — never call Artifact here; write HTML to disk
 - [Pin base to worktree HEAD](memory/pin-comparison-base-to-worktree-head.md) — before/after proof: archive HEAD, not origin/main
