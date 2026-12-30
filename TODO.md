@@ -74,6 +74,7 @@ takes the area of that package.
 | `DAT-002` | done | `bun/tx` carries one transaction across several repositories through the context |
 | `DAT-003` | done | `bun/pgtest` real Postgres per test from a migrated template database |
 | `DAT-004` | done | `cache` (expire-after-access) and `presence` in-process stores |
+| `DAT-005` | done | A SQLite path holding `#`, `?` or `%41` opened another file: `bun/db` now escapes it |
 | `RUN-001` | done | `ctx`/`ctxv3` Fiber-locals bridge and request-scoped DI accessors, cloning the strings it lets escape |
 | `RUN-002` | done | `log`, `simplelog` and `graceful` shutdown |
 | `RUN-003` | done | `scheduler`, a DB-agnostic gocron wrapper for named jobs |
@@ -201,6 +202,12 @@ record of anything closed here.
 - `DAT-004` **In-process stores.** `cache` (otter, TTL reset on read) and
   `presence` (group → member → last-seen with TTL expiry). → `cache/`, `presence/`,
   `memory/kuery-cache-expire-after-access.md`.
+- `DAT-005` **SQLite paths are escaped.** `bun/db` put `SQLitePath` into its
+  `file:` URI as is, so in a directory named `a#b` or `a?b` the live database was a
+  file named `a` beside it, with no error, and `a%41b` failed. Measured with modernc
+  through `sqliteshim`: those 3 of 7 directory names failed before the escape, 0
+  after. ⚠️ Callers pass the plain path; one that escapes it first now gets a
+  double escape. → `bun/db/db.go`, `TestOpenSQLiteEscapesPath`.
 - `RUN-001` **Request context bridge.** `ctx`/`ctxv3` move user/token/client values
   between Fiber locals and `context.Context` and expose the request-scoped DI
   container. ⚠️ The user-agent and client-IP getters clone their strings;

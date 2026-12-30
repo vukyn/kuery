@@ -3,6 +3,8 @@ package db
 import (
 	"database/sql"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -243,4 +245,55 @@ func TestOpenPostgresPrefersExplicitDSN(t *testing.T) {
 		t.Fatalf("Open postgres: %v", err)
 	}
 	defer database.Close()
+}
+
+// A path is data inside a file: URI, so URI syntax in it must not choose another
+// file. Before the escape, "a#b/app.db" opened a database named "a" beside the
+// directory, without an error and with default permissions.
+func TestOpenSQLiteEscapesPath(t *testing.T) {
+	for _, name := range []string{"plain", "with space", "a#b", "a?b", "a%41b", "a&b=c", "dữ liệu"} {
+		t.Run(name, func(t *testing.T) {
+			parent := t.TempDir()
+			dir := filepath.Join(parent, name)
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "app.db")
+
+			database, err := Open(Config{SQLitePath: path})
+			if err != nil {
+				t.Fatalf("Open: %v", err)
+			}
+			defer database.Close()
+			if _, err := database.Exec("CREATE TABLE marker (id INTEGER)"); err != nil {
+				t.Fatalf("write: %v", err)
+			}
+
+			if info, err := os.Stat(path); err != nil || info.Size() == 0 {
+				t.Fatalf("the database is not at the path asked for: %v", err)
+			}
+			entries, err := os.ReadDir(parent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entries) != 1 || entries[0].Name() != name {
+				t.Fatalf("entries beside the directory: %v", entries)
+			}
+		})
+	}
+}
+
+func TestOpenSQLiteMemory(t *testing.T) {
+	t.Chdir(t.TempDir())
+	database, err := Open(Config{SQLitePath: ":memory:"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if _, err := database.Exec("CREATE TABLE marker (id INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := os.ReadDir("."); len(entries) != 0 {
+		t.Fatalf("an in-memory database left files: %v", entries)
+	}
 }
