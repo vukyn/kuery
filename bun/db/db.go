@@ -59,7 +59,7 @@ type Config struct {
 	Driver Driver // "sqlite" | "postgres"; defaults to "sqlite" when empty
 
 	// SQLite
-	SQLitePath   string // e.g. "db/app.db"
+	SQLitePath   string // plain path, e.g. "db/app.db"; never pre-escaped, no query part
 	SQLitePragma string // optional; when empty the default pragma is used
 
 	// Postgres
@@ -97,7 +97,7 @@ func Open(cfg Config) (*bun.DB, error) {
 		if pragma == "" {
 			pragma = defaultSQLitePragma
 		}
-		dsn := "file:" + cfg.SQLitePath + "?" + pragma
+		dsn := sqliteDSN(cfg.SQLitePath, pragma)
 		sqldb, err := sql.Open(sqliteshim.ShimName, dsn)
 		if err != nil {
 			return nil, fmt.Errorf("failed to open sqlite database: %w", err)
@@ -117,6 +117,13 @@ func Open(cfg Config) (*bun.DB, error) {
 	default:
 		return nil, fmt.Errorf("unknown database driver: %q", driver)
 	}
+}
+
+// sqliteDSN places a file path into a file: URI. The path is escaped because "#"
+// or "?" in it would end the path early and silently open another file, and a
+// "%41" would be decoded. Callers pass the plain path, never an escaped one.
+func sqliteDSN(path, pragma string) string {
+	return "file:" + (&url.URL{Path: path}).EscapedPath() + "?" + pragma
 }
 
 // defaultPostgresSSLMode is what an unset Config.SSLMode becomes.
