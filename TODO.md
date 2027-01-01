@@ -81,6 +81,7 @@ takes the area of that package.
 | `SDK-001` | done | Clients for medioa, memz, cron-job.org and Cloudflare R2 (presigned PUT, Stat) |
 | `DOC-001` | done | `excel` and `pdf` report builders (maroto v2, Be Vietnam Pro) |
 | `DOC-002` | done | `archive` lists a stored zip or 7z file and unpacks one file of a zip, by range reads and under limits |
+| `DOC-003` | done | `file/wholefile` replaces a small file as a whole, so that it is never half written |
 | `UTL-001` | done | `conv`, `query`, `t`, `text` (Vietnamese diacritic folding), `validator` |
 
 ## Done
@@ -229,6 +230,11 @@ record of anything closed here.
   than by `bodgit/sevenzip`, which does not bound what a crafted list unpacks
   to; the results matched that library on every sample archive it could open.
   Bounding how many archives are open at once is left to the service.
+- `DOC-003` **Whole files.** `file/wholefile` writes beside a file, syncs and
+  renames, so a crash leaves the old content or the new, never half of it; what an
+  interrupted write left is cleared at the next start. It came out of
+  blood-moon-night (`OPS-003` there). ⚠️ The directory is not synced: after a power
+  cut the old content may be back. → `file/wholefile/`.
 - `UTL-001` **Framework-free helpers.** `conv` (including `FormatBytes`), `query`
   generic slice helpers, `t` numeric constraints, `text` Vietnamese diacritic
   folding and untrusted-text handling, `validator`. → `conv/`, `query/`, `t/`,
