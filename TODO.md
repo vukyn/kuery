@@ -82,6 +82,7 @@ takes the area of that package.
 | `DOC-001` | done | `excel` and `pdf` report builders (maroto v2, Be Vietnam Pro) |
 | `DOC-002` | done | `archive` lists a stored zip or 7z file and unpacks one file of a zip, by range reads and under limits |
 | `DOC-003` | done | `file/wholefile` replaces a small file as a whole, so that it is never half written |
+| `DOC-004` | done | `file/wholefile` replaces a file that is being read, on Windows too |
 | `UTL-001` | done | `conv`, `query`, `t`, `text` (Vietnamese diacritic folding), `validator` |
 
 ## Done
@@ -235,6 +236,13 @@ record of anything closed here.
   interrupted write left is cleared at the next start. It came out of
   blood-moon-night (`OPS-003` there). ⚠️ The directory is not synced: after a power
   cut the old content may be back. → `file/wholefile/`.
+- `DOC-004` **Replacing a file somebody reads, on Windows.** `os.Rename` and
+  `os.Remove` fail there while anybody has the file open, so two writers at once
+  failed too. The writes now rename as Unix does, through `os.Root`, and
+  `wholefile.Open` opens a file so that it can be replaced or removed meanwhile.
+  It came out of blood-moon-night (`OPS-006` there). ⚠️ Only a reader who uses
+  `Open` lets go: one that came by `os.Open`, or another program, still makes the
+  write fail. → `file/wholefile/open_windows.go`.
 - `UTL-001` **Framework-free helpers.** `conv` (including `FormatBytes`), `query`
   generic slice helpers, `t` numeric constraints, `text` Vietnamese diacritic
   folding and untrusted-text handling, `validator`. → `conv/`, `query/`, `t/`,

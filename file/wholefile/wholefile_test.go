@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -37,7 +38,7 @@ func TestWrite(t *testing.T) {
 			t.Errorf("%q %v, want %q", data, err, content)
 		}
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 && runtime.GOOS != "windows" {
 		t.Errorf("%v %v", info.Mode(), err)
 	}
 	if found := names(t, dir); !slices.Equal(found, []string{"settings.json"}) {

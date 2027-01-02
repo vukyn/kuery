@@ -57,7 +57,7 @@ After a release: `go get github.com/vukyn/kuery@v<new>` in each consuming servic
 
 Flat top-level packages, no `internal/`, no main. Two tiers:
 
-**Pure-Go utilities** (stdlib or minor deps only): `conv` (type conversion, `ToPointer`, `IsZero`), `cryp` (UID/ULID, `aes/`, `rand/`), `file` (+ `macos/`, `windows/`, and `wholefile/`, which replaces a small file as a whole: use it for settings and state, not `file.WriteFile`), `query` (generic slice helpers: Index/Find/Where/Map…), `t` (generic numeric type constraints, used by other packages), `validator` (govalidator wrapper), `network`, `monitor`, `simplelog` (fmt-based leveled printing).
+**Pure-Go utilities** (stdlib or minor deps only): `conv` (type conversion, `ToPointer`, `IsZero`), `cryp` (UID/ULID, `aes/`, `rand/`), `file` (+ `macos/`, `windows/`, and `wholefile/`, which replaces a small file as a whole: use it for settings and state, not `file.WriteFile`, and read what may be replaced meanwhile with its `Open`, not `os.Open`, for Windows), `query` (generic slice helpers: Index/Find/Where/Map…), `t` (generic numeric type constraints, used by other packages), `validator` (govalidator wrapper), `network`, `monitor`, `simplelog` (fmt-based leveled printing).
 
 **Framework-coupled packages** — these carry the heavyweight deps in go.mod:
 
