@@ -1,4 +1,6 @@
 // Package wholefile replaces a file as a whole, so that it is never half written.
+// On Windows a file can be replaced while it is being read only by who opens it with
+// Open, and it is not the owner's alone: there is no mode 0600.
 package wholefile
 
 import (
@@ -44,7 +46,7 @@ func WriteWith(path, pattern string, write func(target io.Writer) error) error {
 	if err := errors.Join(temporary.Sync(), temporary.Close()); err != nil {
 		return err
 	}
-	return os.Rename(temporary.Name(), path)
+	return rename(temporary.Name(), path)
 }
 
 // SetAside gives a broken file a name of its own, so that none is ever lost. A file
